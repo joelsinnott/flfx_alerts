@@ -11,7 +11,10 @@ const SEEN_FILE = 'seen.json';
 const MAX_PUSHES = 15;
 
 const topic = process.env.NTFY_TOPIC;
-if (!topic) { console.error('NTFY_TOPIC secret is not set'); process.exit(1); }
+const tgToken = process.env.TELEGRAM_BOT_TOKEN;
+const tgChat = process.env.TELEGRAM_CHAT_ID;
+const useTelegram = Boolean(tgToken && tgChat);
+if (!topic && !useTelegram) { console.error('Set TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID (or NTFY_TOPIC)'); process.exit(1); }
 
 const abs = u => /^https?:\/\//.test(u || '') ? u : FF + u;
 const chf = n => "CHF " + Math.round(n).toLocaleString('de-CH');
@@ -56,9 +59,25 @@ function moveIn(d) {
   return 'By arrangement';
 }
 
+const html = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+async function telegram(method, body) {
+  const r = await fetch(`https://api.telegram.org/bot${tgToken}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) console.warn(`Telegram ${method} HTTP ${r.status}: ${await r.text()}`);
+  return r.ok;
+}
+
 async function push(msg) {
-  const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic, ...msg }) });
-  if (!r.ok) console.warn(`ntfy HTTP ${r.status}: ${await r.text()}`);
+  if (useTelegram) {
+    const text = `<b>${html(msg.title)}</b>` + (msg.message ? `\n${html(msg.message)}` : '');
+    const extra = { chat_id: tgChat, parse_mode: 'HTML', ...(msg.click ? { reply_markup: { inline_keyboard: [[{ text: 'Open on Flatfox', url: msg.click }]] } } : {}) };
+    const sent = msg.attach && await telegram('sendPhoto', { ...extra, photo: msg.attach, caption: text });
+    if (!sent) await telegram('sendMessage', { ...extra, text, link_preview_options: { is_disabled: true } });
+  }
+  if (topic) {
+    const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic, ...msg }) });
+    if (!r.ok) console.warn(`ntfy HTTP ${r.status}: ${await r.text()}`);
+  }
 }
 
 function toMessage(d) {
@@ -83,6 +102,11 @@ for (const d of results.flatMap(r => r.out)) if (keep(d)) current.set(d.pk, d);
 
 let seen = null;
 try { seen = JSON.parse(await readFile(SEEN_FILE, 'utf8')); } catch { /* first run */ }
+
+if (useTelegram && !(await readFile('.telegram-ok', 'utf8').catch(() => ''))) {
+  await telegram('sendMessage', { chat_id: tgChat, text: `Flatfox alerts on · watching ${current.size} current listings` });
+  await writeFile('.telegram-ok', 'ok\n');
+}
 
 if (!Array.isArray(seen)) {
   await writeFile(SEEN_FILE, JSON.stringify([...current.keys()]) + '\n');

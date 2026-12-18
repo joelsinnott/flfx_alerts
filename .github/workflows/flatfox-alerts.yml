@@ -24,12 +24,15 @@ jobs:
       - run: node alert.mjs
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       - name: Save seen listings
         run: |
-          if [ -n "$(git status --porcelain seen.json)" ]; then
+          if [ -n "$(git status --porcelain seen.json .telegram-ok)" ]; then
             git config user.name "github-actions"
             git config user.email "github-actions@users.noreply.github.com"
             git add seen.json
+            if [ -f .telegram-ok ]; then git add .telegram-ok; fi
             git commit -m "Update seen listings"
             git push
           fi
