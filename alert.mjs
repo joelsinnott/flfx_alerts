@@ -33,7 +33,7 @@ async function getJson(url) {
 
 async function fetchZip(zip) {
   const out = [];
-  let url = API + '?' + new URLSearchParams({ object_category: 'APARTMENT', offer_type: 'RENT', zipcode: zip, max_price: CFG.maxPrice, min_rooms: CFG.minRooms, is_furnished: 'false', is_temporary: 'false', expand: 'images', limit: 100 });
+  let url = API + '?' + new URLSearchParams({ object_category: 'APARTMENT', offer_type: 'RENT', zipcode: zip, max_price: CFG.maxPrice, min_rooms: CFG.minRooms, is_furnished: 'false', is_temporary: 'false', is_swap: 'false', expand: 'images', limit: 100 });
   while (url) {
     const j = await getJson(url);
     if (!j) return { ok: false, out };
@@ -45,7 +45,7 @@ async function fetchZip(zip) {
 
 function keep(d) {
   if (d.object_category !== 'APARTMENT' || d.offer_type !== 'RENT') return false;
-  if (d.is_furnished || d.is_temporary || d.object_type === 'FURNISHED_FLAT') return false;
+  if (d.is_furnished || d.is_temporary || d.is_swap || d.object_type === 'FURNISHED_FLAT') return false;
   if (NOT_CITY.test(d.city || '') || !(d.zipcode in ZIPS)) return false;
   const p = d.rent_gross || d.price_display;
   if (p == null || p > CFG.maxPrice || +d.number_of_rooms < CFG.minRooms) return false;
