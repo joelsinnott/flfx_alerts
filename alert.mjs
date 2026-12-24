@@ -70,24 +70,32 @@ async function telegram(method, body) {
 async function push(msg) {
   if (useTelegram) {
     const text = `<b>${html(msg.title)}</b>` + (msg.message ? `\n${html(msg.message)}` : '');
-    const extra = { chat_id: tgChat, parse_mode: 'HTML', ...(msg.click ? { reply_markup: { inline_keyboard: [[{ text: 'Open on Flatfox', url: msg.click }]] } } : {}) };
+    const extra = { chat_id: tgChat, parse_mode: 'HTML', ...(msg.click ? { reply_markup: { inline_keyboard: [[{ text: 'Open on Flatfox', url: msg.click }, ...(msg.map ? [{ text: msg.map.label, url: msg.map.url }] : [])]] } } : {}) };
     const sent = msg.attach && await telegram('sendPhoto', { ...extra, photo: msg.attach, caption: text });
     if (!sent) await telegram('sendMessage', { ...extra, text, link_preview_options: { is_disabled: true } });
   }
   if (topic) {
-    const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic, ...msg }) });
+    const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic, ...msg, map: undefined }) });
     if (!r.ok) console.warn(`ntfy HTTP ${r.status}: ${await r.text()}`);
   }
 }
 
+// Full street address when given, otherwise just the postcode area
+function mapLink(d) {
+  const street = (d.street || '').trim();
+  const q = street ? `${street}, ${d.zipcode} Zürich` : `${d.zipcode} Zürich`;
+  return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), label: street ? 'Show on map' : 'Show area on map' };
+}
+
 function toMessage(d) {
   const size = d.surface_living || d.space_display;
-  const street = d.street || (d.public_address || '').split(',')[0];
+  const street = (d.street || '').trim() || `${d.zipcode} Zürich`;
   const img = (d.images || []).find(i => typeof i === 'object');
   return {
     title: [chf(d.rent_gross || d.price_display), `${+d.number_of_rooms} rooms`, size ? `${size} m²` : null].filter(Boolean).join(' · '),
     message: `${ZIPS[d.zipcode]} · ${street}\n${moveIn(d)}`,
     click: abs(d.url),
+    map: mapLink(d),
     ...(img ? { attach: abs(img.url_listing_search || img.url_thumb_m || img.url) } : {}),
   };
 }
