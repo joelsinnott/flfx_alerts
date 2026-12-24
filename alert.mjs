@@ -84,7 +84,7 @@ async function push(msg) {
 function mapLink(d) {
   const street = (d.street || '').trim();
   const q = street ? `${street}, ${d.zipcode} Zürich` : `${d.zipcode} Zürich`;
-  return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), label: street ? 'Show on map' : 'Show area on map' };
+  return { url: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), label: 'Show on map' };
 }
 
 function toMessage(d) {
