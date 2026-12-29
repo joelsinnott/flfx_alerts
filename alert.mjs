@@ -3,6 +3,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 const CFG = { maxPrice: 2250, minRooms: 2 };
 const ZIPS = {8001:'Altstadt',8002:'Enge',8003:'Wiedikon',8004:'Aussersihl',8005:'Industriequartier',8006:'Ober-/Unterstrass',8008:'Riesbach',8032:'Hottingen/Hirslanden',8037:'Wipkingen',8038:'Wollishofen',8041:'Leimbach',8044:'Fluntern',8045:'Friesenberg/Binz',8046:'Affoltern',8047:'Albisrieden',8048:'Altstetten',8049:'Höngg',8050:'Oerlikon',8051:'Schwamendingen',8052:'Seebach',8053:'Witikon',8055:'Friesenberg',8057:'Unterstrass/Milchbuck',8064:'Altstetten/Grünau'};
+// Quarters to skip, by postcode: Leimbach, Friesenberg (8045 + 8055), Albisrieden, Affoltern, Seebach, Witikon
+const SKIP_ZIPS = new Set([8041, 8045, 8055, 8047, 8046, 8052, 8053]);
 const NOT_CITY = /gockhausen|dübendorf|dubendorf/i;
 const SUSPECT = /befristet|temporär|temporaer|möbliert|moebliert|untermiete|zwischenmiete|furnished|temporary|sublet|fixed[- ]term|\bWG\b/i;
 const API = 'https://flatfox.ch/api/v1/public-listing/';
@@ -46,7 +48,7 @@ async function fetchZip(zip) {
 function keep(d) {
   if (d.object_category !== 'APARTMENT' || d.offer_type !== 'RENT') return false;
   if (d.is_furnished || d.is_temporary || d.is_swap || d.object_type === 'FURNISHED_FLAT') return false;
-  if (NOT_CITY.test(d.city || '') || !(d.zipcode in ZIPS)) return false;
+  if (NOT_CITY.test(d.city || '') || !(d.zipcode in ZIPS) || SKIP_ZIPS.has(d.zipcode)) return false;
   const p = d.rent_gross || d.price_display;
   if (p == null || p > CFG.maxPrice || +d.number_of_rooms < CFG.minRooms) return false;
   if (SUSPECT.test(`${d.description_title || ''} ${d.description || ''} ${d.short_title || ''}`)) return false;
@@ -100,7 +102,7 @@ function toMessage(d) {
   };
 }
 
-const results = await Promise.all(Object.keys(ZIPS).map(fetchZip));
+const results = await Promise.all(Object.keys(ZIPS).filter(z => !SKIP_ZIPS.has(+z)).map(fetchZip));
 const failed = results.filter(r => !r.ok).length;
 if (failed === results.length) { console.error('Flatfox unreachable, skipping this run'); process.exit(0); }
 if (failed) console.warn(`${failed} postcode(s) failed this run`);
